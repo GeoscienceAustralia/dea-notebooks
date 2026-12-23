@@ -40,6 +40,8 @@ from odc.algo import mask_cleanup
 from scipy.ndimage import binary_dilation
 from skimage.color import hsv2rgb, rgb2hsv
 from skimage.exposure import match_histograms
+from skimage.morphology import disk
+from skimage.morphology import binary_dilation as bdl
 
 
 def _dc_query_only(**kw):
@@ -764,6 +766,32 @@ def dilate(array, dilation=10, invert=True):
         array = ~array
 
     return ~binary_dilation(array.astype(bool), structure=kernel.reshape((1,) + kernel.shape))
+
+
+def dilate_xarray(mask: xr.DataArray, dilation_radius: int = 3) -> xr.DataArray:
+    """Function to dilate an xarray binary mask using a disk footprint. Values of 1 will be dilated.
+
+    Parameters
+    ----------
+    mask : xr.DataArray
+        The binary mask to dilate, as an xarray.DataArray
+    dilation_radius : int, optional
+        The radius (in units of pixels) to use for the disk footprint, by default 3
+
+    Returns
+    -------
+    xr.DataArray
+        dilated binary mask
+    """
+    out = []
+    for time in mask["time"].values:
+        mask_np_array = mask.sel(time=time).values
+        mask_np_array_dilated = bdl(
+            mask_np_array, footprint=disk(dilation_radius)
+        )
+        out.append(mask_np_array_dilated)
+
+    return xr.DataArray(np.stack(out, axis=0), coords=mask.coords, dims=mask.dims)
 
 
 def paths_to_datetimeindex(paths, string_slice=(0, 10)):
